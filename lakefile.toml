@@ -1,0 +1,16 @@
+name = "ThermoLean"
+version = "0.1.0"
+defaultTargets = ["ThermoLean"]
+
+[[lean_lib]]
+name = "ThermoLean"
+
+[[require]]
+name = "Physlib"
+git = "https://github.com/nateabr/physlib.git"
+rev = "85a71af34ed9c24c9ba1067cc1f4b990bedab20d"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.34.1"
