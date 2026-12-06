@@ -6,6 +6,7 @@ Authors: Omar Aguilar, Fabio Anza
 module
 
 public import ThermoLean.Postulates.Postulates
+public import Mathlib.Analysis.Calculus.FDeriv.Equiv
 public import Mathlib.Analysis.Calculus.FDeriv.Add
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
 public import Mathlib.Analysis.Calculus.FDeriv.Prod
@@ -25,7 +26,9 @@ the total differential of entropy, `dS`.
 
 In this file, `entropyFundamentalRelation` uses the `subsystemEntropy` field of `Postulate2`
 to give each subsystem's entropy as a function of internal energy `U`, volume `V`, and
-component mole numbers `N`.
+component mole numbers `N`. The linear isometry `stateIso` sends each state to the tuple
+of its three fields. It gives the coordinate projections as continuous linear maps and lets
+`expandCoordinates` express a differential in terms of the variations of those fields.
 
 `temperature` defines `T` as the reciprocal of the entropy derivative with respect to `U`.
 `pressure` is `T` times the derivative with respect to `V`, and `chemicalPotential` is
@@ -78,12 +81,113 @@ Herbert B. Callen, *Thermodynamics and an Introduction to Thermostatistics*,
 
 namespace Thermodynamics
 
+open scoped BigOperators
+
+/-- The linear isometry that sends each state to its tuple of internal energy, volume,
+and component mole numbers. -/
+noncomputable def stateIso (r : ℕ) :
+    EquilibriumState r ≃ₗᵢ[ℝ] (ℝ × ℝ × (Fin r → ℝ)) where
+  toLinearEquiv := (EquilibriumState.toProduct r).addEquiv.linearEquiv ℝ
+  norm_map' _ := rfl
+
+/-- The continuous linear map that returns the internal energy of a state. -/
+noncomputable def energyCLM (r : ℕ) : EquilibriumState r →L[ℝ] ℝ :=
+  (ContinuousLinearMap.fst ℝ ℝ (ℝ × (Fin r → ℝ))).comp
+    (stateIso r).toContinuousLinearEquiv.toContinuousLinearMap
+
+/-- The continuous linear map that returns the volume of a state. -/
+noncomputable def volCLM (r : ℕ) : EquilibriumState r →L[ℝ] ℝ :=
+  (ContinuousLinearMap.fst ℝ ℝ (Fin r → ℝ)).comp
+    ((ContinuousLinearMap.snd ℝ ℝ (ℝ × (Fin r → ℝ))).comp
+      (stateIso r).toContinuousLinearEquiv.toContinuousLinearMap)
+
+/-- The continuous linear map that returns the mole number of component `j`. -/
+noncomputable def moleCLM (r : ℕ) (j : Fin r) : EquilibriumState r →L[ℝ] ℝ :=
+  (ContinuousLinearMap.proj (R := ℝ) j).comp
+    ((ContinuousLinearMap.snd ℝ ℝ (Fin r → ℝ)).comp
+      ((ContinuousLinearMap.snd ℝ ℝ (ℝ × (Fin r → ℝ))).comp
+        (stateIso r).toContinuousLinearEquiv.toContinuousLinearMap))
+
+/-- The energy differential evaluated on a variation `v` is its energy component `v.U`. -/
+@[simp] lemma dU_apply {r} (x v : EquilibriumState r) :
+    fderiv ℝ EquilibriumState.U x v = v.U := by
+  have h : fderiv ℝ EquilibriumState.U x = energyCLM r := (energyCLM r).fderiv
+  rw [h]
+  rfl
+
+/-- The volume differential evaluated on a variation `v` is its volume component `v.V`. -/
+@[simp] lemma dV_apply {r} (x v : EquilibriumState r) :
+    fderiv ℝ EquilibriumState.V x v = v.V := by
+  have h : fderiv ℝ EquilibriumState.V x = volCLM r := (volCLM r).fderiv
+  rw [h]
+  rfl
+
+/-- The mole-number differential for component `j` evaluated on `v` is `v.N j`. -/
+@[simp] lemma dN_apply {r} (j : Fin r) (x v : EquilibriumState r) :
+    fderiv ℝ (fun st : EquilibriumState r => st.N j) x v = v.N j := by
+  have h : fderiv ℝ (fun st : EquilibriumState r => st.N j) x = moleCLM r j :=
+    (moleCLM r j).fderiv
+  rw [h]
+  rfl
+
+/-- Internal energy is differentiable at every state. -/
+@[fun_prop] lemma differentiableAt_stateU {r : ℕ} (x : EquilibriumState r) :
+    DifferentiableAt ℝ (EquilibriumState.U : EquilibriumState r → ℝ) x :=
+  (energyCLM r).differentiableAt
+
+/-- Internal energy is continuous on the state space. -/
+@[fun_prop] lemma continuous_stateU {r : ℕ} :
+    Continuous (EquilibriumState.U : EquilibriumState r → ℝ) :=
+  (energyCLM r).continuous
+
+/-- Volume is differentiable at every state. -/
+@[fun_prop] lemma differentiableAt_stateV {r : ℕ} (x : EquilibriumState r) :
+    DifferentiableAt ℝ (EquilibriumState.V : EquilibriumState r → ℝ) x :=
+  (volCLM r).differentiableAt
+
+/-- Volume is continuous on the state space. -/
+@[fun_prop] lemma continuous_stateV {r : ℕ} :
+    Continuous (EquilibriumState.V : EquilibriumState r → ℝ) :=
+  (volCLM r).continuous
+
+/-- The mole number of component `j` is differentiable at every state. -/
+@[fun_prop] lemma differentiableAt_stateN {r : ℕ} (j : Fin r) (x : EquilibriumState r) :
+    DifferentiableAt ℝ (fun st : EquilibriumState r => st.N j) x :=
+  (moleCLM r j).differentiableAt
+
+/-- The mole number of component `j` is continuous on the state space. -/
+@[fun_prop] lemma continuous_stateN {r : ℕ} (j : Fin r) :
+    Continuous (fun st : EquilibriumState r => st.N j) :=
+  (moleCLM r j).continuous
+
+/-- A continuous linear functional is determined by its values on the unit directions for
+energy, volume, and each component mole number. The components of `e x` give the coefficients
+of these directions in `x`. -/
+theorem expandCoordinates {r : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (e : E ≃ₗᵢ[ℝ] (ℝ × ℝ × (Fin r → ℝ))) (L : E →L[ℝ] ℝ) (x : E) :
+    L x = (e x).1 * L (e.symm (1, 0, 0)) +
+      (e x).2.1 * L (e.symm (0, 1, 0)) +
+      ∑ j : Fin r, (e x).2.2 j * L (e.symm (0, 0, Pi.single j 1)) := by
+  classical
+  have hx : x = (e x).1 • e.symm (1, 0, 0) + (e x).2.1 • e.symm (0, 1, 0) +
+        ∑ j : Fin r, (e x).2.2 j • e.symm (0, 0, Pi.single j 1) := by
+    apply e.injective
+    simp only [map_add, map_smul, map_sum, e.apply_symm_apply]
+    apply Prod.ext
+    · simp [Prod.fst_sum]
+    apply Prod.ext
+    · simp [Prod.snd_sum, Prod.fst_sum]
+    ext i
+    simp [Prod.snd_sum, Finset.sum_apply, Pi.single_apply]
+  conv_lhs => rw [hx]
+  simp [map_add, map_sum, map_smul]
+
 /-!
 ## A. The entropy fundamental relation for a subsystem
 -/
 
-/-- `entropyFundamentalRelation h2 i` takes an equilibrium state `(U, V, N)` of subsystem `i`
-and returns its entropy using the subsystem entropy function supplied by `Postulate2`. -/
+/-- `entropyFundamentalRelation h2 i` takes an equilibrium state of subsystem `i` and returns
+its entropy using the subsystem entropy function supplied by `Postulate2`. -/
 def entropyFundamentalRelation {r n : ℕ}
     {D : Fin n → Set (EquilibriumState r)}
     (h2 : Postulate2 (D := D)) :
@@ -124,19 +228,19 @@ variable (h3 : Postulate3 (D := D) h2.entropy (S h2))
 and component mole numbers. -/
 noncomputable def temperature
     (i : Fin n) (state : EquilibriumState r) : ℝ :=
-  (d (S h2 i) state (1, 0, 0))⁻¹
+  (d (S h2 i) state ⟨1, 0, 0⟩)⁻¹
 
 /-- The pressure of subsystem `i` is `T` times `∂S/∂V` at fixed internal energy
 and component mole numbers. -/
 noncomputable def pressure (i : Fin n) (state : EquilibriumState r) : ℝ :=
-  temperature h2 i state * d (S h2 i) state (0, 1, 0)
+  temperature h2 i state * d (S h2 i) state ⟨0, 1, 0⟩
 
 /-- The chemical potential of component `j` in subsystem `i` is `-T` times `∂S/∂Nⱼ`
 at fixed internal energy, volume, and mole numbers of all other components. -/
 noncomputable def chemicalPotential
     (j : Fin r) (i : Fin n) (state : EquilibriumState r) : ℝ :=
   -(temperature h2 i state) *
-    d (S h2 i) state (0, 0, Pi.single j 1)
+    d (S h2 i) state ⟨0, 0, Pi.single j 1⟩
 
 include h3
 
@@ -167,32 +271,23 @@ lemma entropyTotalDifferential
   calc
     -- Expand the entropy differential in the coordinates `U`, `V`, and `N j`.
     d (S h2 i) state =
-        d (S h2 i) state (1, 0, 0) • d U state +
-        d (S h2 i) state (0, 1, 0) • d V state +
+        d (S h2 i) state ⟨1, 0, 0⟩ • d U state +
+        d (S h2 i) state ⟨0, 1, 0⟩ • d V state +
         ∑ j : Fin r,
-          d (S h2 i) state (0, 0, Pi.single j 1) • d (N j) state := by
-      -- Compare `dS` with its expansion using `prod_ext`. Use `ext_ring` to check `(1, 0, 0)` for `U` and `(0, 1, 0)` for `V`.
-      -- For `N`, use `coe_injective` and `pi_ext'` to isolate each `j`, then `ext_ring` to check `(0, 0, Pi.single j 1)`.
-      refine prod_ext
-        (ext_ring ?_)
-        (prod_ext
-          (ext_ring ?_)
-          (coe_injective
-            (LinearMap.pi_ext' fun j => LinearMap.ext_ring ?_)))
-      -- `all_goals` runs `simp` on each goal, reducing both sides to `∂S/∂U` on `(1, 0, 0)`,
-      -- to `∂S/∂V` on `(0, 1, 0)`, and to `∂S/∂Nⱼ` on `(0, 0, Pi.single j 1)`.
-      all_goals
-        simp [EquilibriumState.U, EquilibriumState.V, EquilibriumState.N,
-          Function.comp_def, fderiv_fst,
-          fderiv.fst (differentiableAt_snd (𝕜 := ℝ) (p := state)),
-          fderiv_apply (differentiableAt_snd (𝕜 := ℝ) (p := state)).snd,
-          fderiv.snd (differentiableAt_snd (𝕜 := ℝ) (p := state)), fderiv_snd,
-          smul_eq_mul, sum_apply, Pi.single_apply] <;> rfl
+          d (S h2 i) state ⟨0, 0, Pi.single j 1⟩ • d (N j) state := by
+      apply ContinuousLinearMap.ext
+      intro δ
+      have hexp := expandCoordinates (stateIso r) (d (S h2 i) state) δ
+      change _ = δ.U * d (S h2 i) state ⟨1, 0, 0⟩ +
+        δ.V * d (S h2 i) state ⟨0, 1, 0⟩ +
+        ∑ j : Fin r, δ.N j * d (S h2 i) state ⟨0, 0, Pi.single j 1⟩ at hexp
+      simpa only [add_apply, sum_apply, smul_apply, smul_eq_mul, dU_apply, dV_apply,
+        dN_apply, mul_comm] using hexp
     -- Rewrite the entropy partial derivatives as `1/T`, `P/T`, and `−μⱼ/T`.
     _ = (1 / T state) • d U state + (P state / T state) • d V state -
           ∑ j : Fin r, (μ j state / T state) • d (N j) state := by
       -- Postulate III and `h_interior` give `∂S/∂U > 0` at `state`, so `ne_of_gt` yields `∂S/∂U ≠ 0`.
-      have hU : d (S h2 i) state (1, 0, 0) ≠ 0 :=
+      have hU : d (S h2 i) state ⟨1, 0, 0⟩ ≠ 0 :=
         ne_of_gt (h3.positiveEnergyDerivative i state h_interior)
       -- To prove the two expressions for `dS` are equal, show they agree on every state variation.
       apply ContinuousLinearMap.ext

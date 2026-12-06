@@ -79,10 +79,10 @@ local notation "μ" => (fun j => chemicalPotential h2 j i)
 local notation "d" => fderiv ℝ
 
 -- `U`, `V`, and `N j` extract a state's internal energy, volume, and component `j`'s mole number.
-local notation "U" => (Prod.fst : EquilibriumState r → ℝ)
-local notation "V" => (Prod.fst ∘ Prod.snd : EquilibriumState r → ℝ)
+local notation "U" => (EquilibriumState.U : EquilibriumState r → ℝ)
+local notation "V" => (EquilibriumState.V : EquilibriumState r → ℝ)
 local notation "N" =>
-  (fun j (state : EquilibriumState r) => Prod.snd (Prod.snd state) j)
+  (fun j (state : EquilibriumState r) => EquilibriumState.N state j)
 
 section DifferentiableIntensiveParameters
 
@@ -150,14 +150,10 @@ lemma gibbsDuhemRelation (h_interior : state ∈ interior (D i)) :
         ∑ j, ((μ j state / T state) • d (N j) state +
           state.N j • d (fun state' => μ j state' / T state') state) := by
     simpa (disch := (intros; fun_prop)) only [fderiv_fun_add, fderiv_fun_sub,
-      fderiv_fun_mul, fderiv_fun_sum, EquilibriumState.U, EquilibriumState.V,
-      EquilibriumState.N, Function.comp_def] using h_euler.fderiv_eq (𝕜 := ℝ)
+      fderiv_fun_mul, fderiv_fun_sum] using h_euler.fderiv_eq (𝕜 := ℝ)
   -- `h_total` uses `entropyTotalDifferential` to obtain
   -- `dS = (1/T) dU + (P/T) dV - ∑ⱼ (μⱼ/T) dNⱼ`.
   have h_total := entropyTotalDifferential h2 h3 i state h_interior
-  -- `dsimp` unfolds `EquilibriumState.V` and function composition so the volume terms in
-  -- `h_total`, `h_diff`, and the goal have the same form.
-  dsimp only [EquilibriumState.V, Function.comp_def] at h_total h_diff ⊢
   -- `sum_add_distrib` splits the sum in `h_diff` into a sum of terms involving `d(N j)`
   -- and a sum of terms involving `d(μ j/T)`.
   rw [Finset.sum_add_distrib] at h_diff

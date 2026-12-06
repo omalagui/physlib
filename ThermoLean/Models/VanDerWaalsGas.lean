@@ -241,8 +241,8 @@ variable (h_smooth : ContDiffAt ℝ 2 (entropyFundamentalRelation h2 i) state)
 -- Function quotients `1 / T` and `P / T` are evaluated pointwise at each state.
 -- `eU` changes internal energy while holding volume and mole number fixed;
 -- `eV` changes volume while holding internal energy and mole number fixed.
-local notation "eU" => ((1, 0, 0) : EquilibriumState 1)
-local notation "eV" => ((0, 1, 0) : EquilibriumState 1)
+local notation "eU" => (⟨1, 0, 0⟩ : EquilibriumState 1)
+local notation "eV" => (⟨0, 1, 0⟩ : EquilibriumState 1)
 
 include h_smooth in
 /-- `differentiableAt_inverseTemperature` proves that `1/T` is differentiable at
@@ -308,8 +308,7 @@ private lemma pressureOverTemperature_energyDerivative :
   -- mole number leaves `v = V/N` unchanged.
   have h_vU : d v state eU = 0 := by
     simp_differential []
-    simp (disch := fun_prop) [EquilibriumState.V, EquilibriumState.N,
-      fderiv.fst, fderiv_apply, fderiv.snd]
+    simp
   -- `h_model` uses `pressureOverTemperature` to express `P/T` throughout the interior.
   have h_model : ∀ st ∈ interior (D i),
       (P / T) st = R / (v st - b) - (a / v st ^ 2) * (1 / T) st := by
@@ -343,6 +342,14 @@ lemma inverseTemperature_compatibilityPDE :
     h_interior h_smooth h_pressure hv hvb]
   ring
 
+/-- The differential of a map given in product coordinates can be converted to an
+equilibrium-state variation by applying `(stateIso r).symm` to its value on a direction. -/
+private lemma fderiv_fromProduct (r : ℕ)
+    {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : E → ℝ × ℝ × (Fin r → ℝ)) (x y : E) :
+    fderiv ℝ (fun z => (stateIso r).symm (f z)) x y = (stateIso r).symm (fderiv ℝ f x y) := by
+  exact DFunLike.congr_fun ((stateIso r).symm.toContinuousLinearEquiv.comp_fderiv (f := f)) y
+
 include h3 h_interior h_smooth h_pressure in
 /-- `inverseTemperature_reciprocalCoordinates` proves that the partial derivatives
 of `1/T` with respect to `x = 1/v` and `y = u/a` are equal at the coordinate point
@@ -356,7 +363,7 @@ lemma inverseTemperature_reciprocalCoordinates
     (hvb : v state - b ≠ 0) :
     let Φ : ℝ × ℝ → EquilibriumState 1 :=
       fun coordinates =>
-        (N state * a * coordinates.2, N state / coordinates.1, state.N)
+        (stateIso 1).symm (N state * a * coordinates.2, N state / coordinates.1, state.N)
     d ((1 / T) ∘ Φ) (1 / v state, u state / a) (1, 0) =
       d ((1 / T) ∘ Φ) (1 / v state, u state / a) (0, 1) := by
   intro Φ
@@ -364,25 +371,30 @@ lemma inverseTemperature_reciprocalCoordinates
   -- `h_state` proves that `Φ point` is the original state by substituting `u = U/N`
   -- and `v = V/N` and cancelling the nonzero factors.
   have h_state : Φ point = state := by
-    dsimp [Φ, point, molarEnergy, molarVolume,
-      EquilibriumState.U, EquilibriumState.V, EquilibriumState.N] at hN ⊢
-    ext <;> simp [div_eq_mul_inv] <;> field_simp [hN, ha]
+    apply (EquilibriumState.toProduct 1).injective
+    change (N state * a * (u state / a), N state / (1 / v state), state.N) =
+      (U state, V state, state.N)
+    dsimp [molarEnergy, molarVolume]
+    congr 1 <;> field_simp [hN, ha]
   -- `hx` proves that the first coordinate `1/v` is nonzero.
   have hx : point.1 ≠ 0 := div_ne_zero one_ne_zero hv
   -- `h_inverseTemperature` obtains differentiability of `1/T` at `state`.
   have h_inverseTemperature := differentiableAt_inverseTemperature h2 i state h_smooth
   -- `simp_differential` applies the chain rule to `(1 / T) ∘ Φ` at `point`.
   -- The differential of `Φ` sends `(1,0)` to `-v² N eV` and `(0,1)` to `a N eU`.
-  simp_differential [Φ, point, h_state]
+  simp_differential [Φ, point, h_state, fderiv_fromProduct]
   -- `h` multiplies `inverseTemperature_compatibilityPDE` by `-v²`.
   have h := congrArg (fun z : ℝ => -(v state)^2 * z)
     (inverseTemperature_compatibilityPDE h2 h3 i a b R state
       h_interior h_smooth h_pressure hv hvb)
   -- `simp` moves the scalar factors into the differential arguments in `h`.
   simp only [← smul_eq_mul, ← map_smul] at h
-  -- `convert` reduces the goal to equality of those arguments; the remaining
-  -- simplifications cancel the nonzero denominators.
-  convert h using 1 <;> congr 1 <;> ext <;>
+  -- In product coordinates, the energy and volume directions are the first two unit vectors.
+  have heU : (stateIso 1) eU = (1, 0, 0) := rfl
+  have heV : (stateIso 1) eV = (0, 1, 0) := rfl
+  -- Compare the two variations in product coordinates and cancel the nonzero denominators.
+  convert h using 1 <;> congr 1 <;> apply (stateIso 1).injective <;>
+    simp only [map_smul, LinearIsometryEquiv.apply_symm_apply, heU, heV] <;> ext <;>
     simp [smul_eq_mul] <;> field_simp [hN, (div_ne_zero_iff.mp hv).1]
 
 end MechanicalEquation

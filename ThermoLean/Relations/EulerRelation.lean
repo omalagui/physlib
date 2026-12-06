@@ -86,7 +86,7 @@ local notation "d" => fderiv ℝ
 local notation "U" => EquilibriumState.U
 local notation "V" => EquilibriumState.V
 local notation "N" =>
-  (fun j (state : EquilibriumState _) => Prod.snd (Prod.snd state) j)
+  (fun j (state : EquilibriumState _) => EquilibriumState.N state j)
 
 include h3
 
@@ -137,7 +137,6 @@ lemma eulerRelation
   -- On the left of `h_diff`, `simpa` uses `h_scaling` to replace `d S state state` with `S state`.
   -- On the right, it replaces `d U state state`, `d V state state`, and `d (N j) state state`
   -- with `U state`, `V state`, and `N j state`, respectively.
-  simpa [h_scaling, Function.comp_def, fderiv.fst, fderiv.snd, fderiv_apply,
-    differentiableAt_snd, DifferentiableAt.snd, smul_eq_mul, sum_apply] using h_diff
+  simpa [h_scaling, smul_eq_mul, sum_apply] using h_diff
 
 end Thermodynamics
